@@ -20,9 +20,13 @@ export function protocolHasIcons(protocol) {
 const MAX_LINE = 16 * 1024 * 1024;
 export class McpClient extends EventEmitter {
   // dropInherited: name prefixes of this process's variables the server must not inherit.
-  constructor({ name, command, args = [], env = {}, cwd, timeoutMs = 60_000, dropInherited = [] }) {
+  constructor({ name, command, args = [], env = {}, cwd, timeoutMs = 60_000, initTimeoutMs, dropInherited = [] }) {
     super();
-    Object.assign(this, { name, command, args, env, cwd, timeoutMs, dropInherited });
+    // Initialization gets its own budget: a slow upstream (e.g. Fleet on
+    // Windows) must not be killed by the general request timeout. Callers
+    // pass initTimeoutMs (launch builders default it to 120s); when absent
+    // it falls back to timeoutMs, preserving the previous behaviour.
+    Object.assign(this, { name, command, args, env, cwd, timeoutMs, initTimeoutMs: initTimeoutMs ?? timeoutMs, dropInherited });
     this.nextId = 1;
     this.pending = new Map();
     this.buffer = '';
@@ -73,7 +77,7 @@ export class McpClient extends EventEmitter {
         this.resolveClosed();
         this.emit('exit', code, signal);
       });
-      const init = await this.request('initialize', { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'teaa', title: 'TEAA', version: VERSION } });
+      const init = await this.request('initialize', { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'teaa', title: 'TEAA', version: VERSION } }, { timeoutMs: this.initTimeoutMs });
       if (!init || !SUPPORTED_PROTOCOLS.includes(init.protocolVersion) || typeof init.serverInfo?.name !== 'string' || typeof init.serverInfo?.version !== 'string') throw new Error(`${this.name}: unsupported or malformed MCP initialization`);
       this.serverInfo = init.serverInfo;
       this.protocolVersion = init.protocolVersion;

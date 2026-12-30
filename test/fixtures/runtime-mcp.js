@@ -1,5 +1,5 @@
 // Isolated transport adversary. No network or provider calls.
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 const mode = process.env.RUNTIME_MCP_MODE || 'normal';
 let changed = false;
@@ -16,6 +16,17 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (msg.id === undefined) return;
   const result = (value) => send({ jsonrpc: '2.0', id: msg.id, result: value });
   if (msg.method === 'initialize') {
+    if (mode === 'fail-first-init') {
+      const state = process.env.RUNTIME_MCP_STATE_FILE;
+      if (!state || !existsSync(state)) {
+        if (state) writeFileSync(state, '1');
+        return send({ jsonrpc: '2.0', id: msg.id, error: { code: -32000, message: 'fixture first initialization refusal' } });
+      }
+    }
+    if (mode === 'slow-init' && process.env.RUNTIME_MCP_INIT_DELAY_MS) {
+      setTimeout(() => result({ protocolVersion: msg.params.protocolVersion, serverInfo: { name: 'fixture', version: '1' }, capabilities: { tools: { listChanged: true } } }), Number(process.env.RUNTIME_MCP_INIT_DELAY_MS));
+      return;
+    }
     if (mode === 'initialize-error') return send({ jsonrpc: '2.0', id: msg.id, error: { code: -32000, message: 'fixture initialization refusal' } });
     if (mode === 'bad-protocol') return result({ protocolVersion: 'future-unsupported', serverInfo: { name: 'fixture', version: '1' } });
     return result({ protocolVersion: msg.params.protocolVersion, serverInfo: { name: 'fixture', version: '1' }, capabilities: { tools: { listChanged: true } } });

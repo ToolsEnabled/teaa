@@ -124,7 +124,7 @@ export async function runSetup({ fleet, engine, knowledge, folder, actor, noBrow
 async function confirmFleetAudit(cfg) {
   const launch = fleetAuditLaunch(cfg);
   if (!launch) return { ok: false, detail: 'Fleet is not configured' };
-  const client = new McpClient({ name: 'Fleet', ...launch, timeoutMs: 45_000 });
+  const client = new McpClient({ name: 'Fleet', ...launch, timeoutMs: 45_000, initTimeoutMs: 120_000 });
   try {
     await client.start();
     if (!client.tools.some((tool) => tool.name === 'system.status')) return { ok: false, detail: 'system.status was not offered' };
@@ -139,7 +139,7 @@ async function confirmFleetAudit(cfg) {
 }
 export async function probe(name, launch, cwd, { bundledFleet = false } = {}) {
   if (!launch) return { name, ok: false, detail: 'not set up (run teaa setup)' };
-  const c = new McpClient({ name, ...launch, cwd: cwd ?? launch.cwd, timeoutMs: 45_000 });
+  const c = new McpClient({ name, ...launch, cwd: cwd ?? launch.cwd, timeoutMs: 45_000, initTimeoutMs: 120_000 });
   try {
     await c.start();
     if (!c.tools.length) throw new Error('Server connected but offered no tools');

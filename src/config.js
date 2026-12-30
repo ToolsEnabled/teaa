@@ -189,7 +189,7 @@ export function fleetLaunch(cfg, { actor, folder = mcpFolder(cfg), bundledDir } 
   const s = cfg.fleet.command ? cfg.fleet : detectFleet();
   if (!s) return null;
   const selected = fleetActor(cfg, { actor, entry: s });
-  return { command: s.command, args: [...withoutOption(s.args || [], '--actor'), '--actor', selected], env: { ...(s.env || {}), ...cfg.fleet.env }, cwd: folder,
+  return { command: s.command, args: [...withoutOption(s.args || [], '--actor'), '--actor', selected], env: { ...(s.env || {}), ...cfg.fleet.env }, cwd: folder, initTimeoutMs: 120_000,
     ...(isBundledFleet(s, bundledDir) ? { dropInherited: [...BUNDLED_FLEET_DROP] } : {}) };
 }
 // Setup's local signing-key audit needs Fleet's operator-only status tool. Keep
@@ -226,7 +226,9 @@ export function knowledgeLaunch(cfg, { folder = mcpFolder(cfg) } = {}) {
   let args = [...(s.args || [])];
   const script = args.find((arg) => arg.endsWith(`${sep}knowledge.py`) || arg.endsWith('/knowledge.py'));
   if (script && !args.includes('--config')) args = [script, '--config', knowledgeConfigPath(), '--owner-launch', ...args.filter((arg) => arg !== script)];
-  return { command: s.command, args, env: { ...(s.env || {}), ...cfg.knowledge.env }, cwd: folder };
+  // Pin UTF-8 stdio for the Python server regardless of the Windows code
+  // page; knowledge.py also reconfigures its streams explicitly.
+  return { command: s.command, args, env: { ...(s.env || {}), ...cfg.knowledge.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }, cwd: folder, initTimeoutMs: 120_000 };
 }
 export function engineLaunch(cfg, { folder = mcpFolder(cfg) } = {}) {
   if (!cfg.engine.enabled) return null;
@@ -238,7 +240,7 @@ export function engineLaunch(cfg, { folder = mcpFolder(cfg) } = {}) {
     args = args.filter((arg) => !['--browser-extension', '--firefox-desktop', '--firefox-hidden', '--no-browser-sandbox', '--headed', '--headless', '--no-browser'].includes(arg));
     args.push('--no-browser');
   }
-  return { command: s.command, args, env: { ...(s.env || {}), ...cfg.engine.env }, cwd: folder };
+  return { command: s.command, args, env: { ...(s.env || {}), ...cfg.engine.env }, cwd: folder, initTimeoutMs: 120_000 };
 }
 // Bare stdio entry: hosts own the surrounding registration map and permissions.
 export function serverEntry(cfg, { actor } = {}) {

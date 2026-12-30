@@ -29,24 +29,34 @@ export class Gateway extends EventEmitter {
   async _start() {
     await Promise.all(this.upstreams.map(async (u) => {
       if (!u.launch) return;
-      const c = u.client = new McpClient({ name: LABEL[u.key] || u.key, ...u.launch });
-      c.on('tools', () => { if (u.status === 'ready') this.rebuild(); });
-      c.on('failure', (message) => { u.status = 'failed'; u.error = message; this.rebuild(); });
-      c.on('notification', (msg) => {
-        if (msg.method === 'notifications/progress') {
-          const original = this.progress.get(msg.params?.progressToken);
-          if (original?.key === u.key) this.emit('notification', { ...msg, params: { ...msg.params, progressToken: original.token } });
+      // Retry only the failed upstream, once, with a fresh client. A slow
+      // first start (e.g. Fleet on Windows) must not permanently drop that
+      // upstream for the session while the others stay connected.
+      const attempts = 1 + (Number.isInteger(u.initRetries) && u.initRetries >= 0 ? u.initRetries : 1);
+      let lastError = null;
+      for (let attempt = 0; attempt < attempts && !this.closed; attempt++) {
+        const c = u.client = new McpClient({ name: LABEL[u.key] || u.key, ...u.launch });
+        c.on('tools', () => { if (u.status === 'ready') this.rebuild(); });
+        c.on('failure', (message) => { u.status = 'failed'; u.error = message; this.rebuild(); });
+        c.on('notification', (msg) => {
+          if (msg.method === 'notifications/progress') {
+            const original = this.progress.get(msg.params?.progressToken);
+            if (original?.key === u.key) this.emit('notification', { ...msg, params: { ...msg.params, progressToken: original.token } });
+          }
+        });
+        try {
+          await c.start();
+          if (this.closed) { c.close(); return; }
+          u.status = 'ready'; u.error = null;
+          return;
+        } catch (err) {
+          lastError = err;
+          c.close();
+          if (attempt + 1 < attempts) this.log(`${u.key}: start attempt ${attempt + 1} failed (${err.message}); retrying`);
         }
-      });
-      try {
-        await c.start();
-        if (this.closed) { c.close(); return; }
-        u.status = 'ready'; u.error = null;
-      } catch (err) {
-        u.status = this.closed ? 'closed' : 'failed'; u.error = err.message;
-        this.log(`${u.key}: ${err.message}`);
-        c.close();
       }
+      u.status = this.closed ? 'closed' : 'failed'; u.error = lastError?.message;
+      if (lastError) this.log(`${u.key}: ${lastError.message}`);
     }));
     this.rebuild();
   }

@@ -142,3 +142,23 @@ test('bundle browser selection uses installed platform channels and refuses miss
   assert.throws(() => detectBundledBrowser(entry, { platform: 'win32', find: () => null }), /setup --no-browser/);
   assert.deepEqual(detectBundledBrowser(entry, { platform: 'linux', find: (n) => n === 'chromium' ? '/installed/chromium' : null }).args, ['--browser-executable', '/installed/chromium']);
 });
+test('initialize uses its own budget, not the general request timeout', async (t) => {
+  const c = new McpClient({ name: 'fixture', ...launch('slow-init', { RUNTIME_MCP_INIT_DELAY_MS: '600' }), timeoutMs: 200, initTimeoutMs: 3000 });
+  t.after(() => c.close());
+  await c.start();
+  assert.equal(c.state, 'ready');
+  assert.equal(c.tools.length, 1);
+});
+test('gateway retries only the failed upstream and keeps the others connected', async (t) => {
+  const dir = temp(t), state = join(dir, 'first-init');
+  const gw = new Gateway({ upstreams: [
+    { key: 'fleet', launch: launch('fail-first-init', { RUNTIME_MCP_STATE_FILE: state }) },
+    { key: 'engine', launch: launch('normal') },
+  ] });
+  t.after(() => gw.close());
+  await gw.start();
+  const byKey = Object.fromEntries(gw.status().upstreams.map((u) => [u.key, u]));
+  assert.equal(byKey.fleet.status, 'ready');
+  assert.equal(byKey.engine.status, 'ready');
+  assert.ok(gw.listTools().some((tool) => tool.name.startsWith('fleet_')));
+});
