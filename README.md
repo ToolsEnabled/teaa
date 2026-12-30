@@ -1,3 +1,5 @@
+> **Historical — retired.** This repository is a frozen October 2026 snapshot and is no longer maintained. The current product is [TEHarness](https://github.com/ToolsEnabled/teharness) (v0.4.2), which bundles Fleet, ToolsEngine and Knowledge. Please use TEHarness instead of this repository.
+
 # TEAA
 
 TEAA (ToolsEnabled Agent Architecture) provides Fleet, ToolsEngine, and Knowledge through one local MCP connection.
